@@ -1,0 +1,5 @@
+# Opens the database on localhost so the tests and the evaluation can reach it from outside Docker.
+services:
+  db:
+    networks: [internal, public]
+    ports: ["127.0.0.1:5433:5432"]

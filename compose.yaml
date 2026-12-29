@@ -1,0 +1,64 @@
+# One command: docker compose up --build   then open http://localhost:8080
+# Only the agent service is reachable from outside; the database, API and MCP server stay on the internal network.
+x-app: &app
+  build: .
+  image: tidewell-agent
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tidewell
+      POSTGRES_USER: tidewell
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup-env.sh first}
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U tidewell"], interval: 3s, retries: 20}
+
+  api:
+    <<: *app
+    command: python -m deployed_agent.api --host 0.0.0.0 --port 8000
+    networks: [internal]
+    healthcheck: &health
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(os.environ['HEALTH'])"]
+      interval: 3s
+      retries: 30
+    environment: {HEALTH: "http://localhost:8000/v1/health"}
+
+  mcp:
+    <<: *app
+    command: python -m deployed_agent.mcp_server
+    networks: [internal]
+    environment:
+      HEALTH: http://localhost:8001/health
+      PORT: 8001
+      API_URL: http://api:8000
+      DATABASE_URL: postgresql://tidewell:${POSTGRES_PASSWORD}@db/tidewell
+      MCP_TOKEN: ${MCP_TOKEN:?run scripts/setup-env.sh first}
+    healthcheck: *health
+    depends_on: {db: {condition: service_healthy}, api: {condition: service_healthy}}
+
+  agent:
+    <<: *app
+    command: python -m deployed_agent.service
+    networks: [internal, public]
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      HEALTH: http://localhost:8080/health
+      PORT: 8080
+      API_URL: http://api:8000
+      MCP_URL: http://mcp:8001/mcp/
+      DATABASE_URL: postgresql://tidewell:${POSTGRES_PASSWORD}@db/tidewell
+      MCP_TOKEN: ${MCP_TOKEN}
+      SUPERVISOR_TOKEN: ${SUPERVISOR_TOKEN:?run scripts/setup-env.sh first}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?add your OpenRouter key to .env}
+    healthcheck: *health
+    depends_on: {mcp: {condition: service_healthy}}
+
+networks:
+  internal: {internal: true}
+  public: {}
+volumes:
+  db: {}

@@ -1,0 +1,44 @@
+[project]
+name = "deployed-agent"
+version = "0.1.0"
+description = "The Tidewell support agent rebuilt as a deployable system: LangGraph workflow with human approval, MCP tools, pgvector search and Docker Compose."
+authors = [{ name = "Md Masud Rana", email = "34313493+masudr4n4@users.noreply.github.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.4",
+    "fastembed==0.10.0",
+    "httpx==0.29.0",
+    "langchain-core==1.9.5",
+    "langchain-mcp-adapters==0.3.2",
+    "langchain-openai==1.8.10",
+    "langgraph==1.3.3",
+    "langgraph-checkpoint-postgres==3.3.0",
+    "mcp==1.30.0",
+    "openai==3.74.1",
+    "pgvector==0.5.1",
+    "psycopg[binary,pool]==3.3.11",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+    "pyyaml==6.0.5",
+    "rank-bm25==0.2.2",
+    "uvicorn==0.58.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Only resolve releases that have been public for several days.
+exclude-newer = "2026-12-24T00:00:00Z"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs Postgres with pgvector (set TEST_DATABASE_URL)"]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+]

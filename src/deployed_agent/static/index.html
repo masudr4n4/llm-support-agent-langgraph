@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tidewell support agent</title><style>
+:root{--ink:#14181f;--mute:#5d6673;--line:#dde1e7;--bg:#f5f6f8;--card:#fff;--acc:#1f5fbf;--warn:#8a5300;--warnbg:#fff6e5}
+@media(prefers-color-scheme:dark){:root{--ink:#e9ecf1;--mute:#9aa4b2;--line:#2d333d;--bg:#13161b;--card:#1b1f26;--acc:#7db0ff;--warn:#ffcf85;--warnbg:#33270f}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0}header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;padding:20px;max-width:1200px;margin:auto}@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}h2{font-size:15px;margin:0 0 12px}
+#log{height:52vh;overflow:auto;margin:12px 0}.m{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.m b{display:block;font-size:13px;color:var(--mute)}
+.t{font:13px ui-monospace,monospace;color:var(--mute);margin:0 0 8px}.w{background:var(--warnbg);color:var(--warn);padding:8px 12px;border-radius:8px}
+form{display:flex;gap:8px}input,select,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:0}input{flex:1}
+button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);color:var(--card)}button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.a{border-top:1px solid var(--line);padding:12px 0}dl{margin:8px 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}.row{display:flex;gap:8px;margin-top:8px}
+</style></head><body><header><h1>Tidewell support agent</h1><p>Demo with a fictional company. Pick a merchant to sign in as.</p></header><main>
+<section aria-label="Merchant chat"><h2>Merchant chat</h2><label>Signed in as <select id="acct"><option value="acct_3003">Harbor Coffee Roasters (Scale)</option><option value="acct_2002">Northfield Outdoor Co. (Growth)</option></select></label>
+<div id="log" aria-live="polite"></div><form id="f"><input id="q" aria-label="Message" placeholder="Ask about an order, a policy or a callback" autocomplete="off"><button class="p" id="send">Send</button></form></section>
+<section aria-label="Supervisor"><h2>Supervisor approvals</h2><form id="login"><input id="tok" type="password" aria-label="Supervisor token" placeholder="Supervisor token" autocomplete="off"><button>Open</button></form><div id="list"></div></section></main><script>
+const $=i=>document.getElementById(i);let thread=null,token="",busy=false,last="";
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+async function api(m,u,b,h={}){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json",...h},body:b&&JSON.stringify(b)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof d.detail=="string"?d.detail:"Request failed ("+r.status+")");return d}
+function draw(v,extra){const s=JSON.stringify([v,extra]);if(s==last)return;last=s;const L=$("log");L.replaceChildren();for(const t of v.turns){const u=el("p","m");u.append(el("b","","Merchant"),t.user);L.append(u);for(const c of t.tools)L.append(el("p","t","→ "+c.name+(c.status?"  HTTP "+c.status:"")));if(t.reply){const a=el("p","m");a.append(el("b","","Agent"),t.reply);L.append(a)}}
+if(v.waiting_for_approval)L.append(el("p","w","Waiting for a supervisor to approve this action."));if(extra)L.append(el("p","w",extra));L.scrollTop=L.scrollHeight;$("send").disabled=busy||v.waiting_for_approval}
+let shown={turns:[]};async function start(){try{thread=(await api("POST","/threads",{account_id:$("acct").value})).thread_id;shown={turns:[]};draw(shown)}catch(e){draw({turns:[]},e.message)}}
+$("acct").onchange=start;$("f").onsubmit=async e=>{e.preventDefault();const text=$("q").value.trim();if(!text||busy||!thread)return;busy=true;$("q").value="";const before=shown;draw({turns:[...before.turns,{user:text,reply:"",tools:[]}]},"Working…");try{shown=await api("POST",`/threads/${thread}/messages`,{text});busy=false;draw(shown)}catch(x){busy=false;draw(before,x.message);$("q").value=text}poll()};
+$("login").onsubmit=e=>{e.preventDefault();token=$("tok").value;poll()};
+async function poll(){if(!token)return;try{const items=await api("GET","/approvals",null,{"X-Supervisor-Token":token});$("login").hidden=true;const s=JSON.stringify(items);if(s==poll.s)return;poll.s=s;const L=$("list");L.replaceChildren();if(!items.length)L.append(el("p","t","Nothing is waiting."));
+for(const it of items){const d=el("div","a");for(const a of it.actions){d.append(el("strong","",a.tool));const l=el("dl");l.append(el("dt","","account"),el("dd","",it.account_id));for(const[k,v]of Object.entries(a.arguments))l.append(el("dt","",k),el("dd","",String(v)));d.append(l)}
+const r=el("div","row");for(const[n,ok]of[["Approve",true],["Decline",false]]){const b=el("button",ok?"p":"",n);b.onclick=async()=>{r.querySelectorAll("button").forEach(x=>x.disabled=true);try{const v=await api("POST",`/threads/${it.thread_id}/decision`,{approved:ok},{"X-Supervisor-Token":token});if(it.thread_id==thread){shown=v;draw(v)}}catch(x){d.append(el("p","w",x.message))}poll.s="";poll()};r.append(b)}d.append(r);L.append(d)}}catch(e){if($("login").hidden)return;$("list").replaceChildren(el("p","w",e.message))}}
+setInterval(poll,3000);start();
+</script></body></html>
